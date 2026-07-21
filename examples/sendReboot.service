@@ -1,0 +1,16 @@
+[Unit]
+Description=Send a boot notification when internet is available by pushover
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+
+ExecStartPre=/bin/sh -c 'until /usr/bin/curl --silent --fail --output /dev/null --connect-timeout 5 https://www.cloudflare.com/; do sleep 10; done'
+
+ExecStart=/bin/sh -c '/usr/local/bin/sendpushover.py -m "boot: $(hostname) at: $(date +%%F\ %%T\ %%Z) ip: $(hostname -I | xargs)"'
+
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

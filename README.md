@@ -82,7 +82,71 @@ Send to a specific user and device, with a link:
 
 Unless configured through `PUSHOVER_USER` or a configuration file, `--user` is required. `--message` is always required. The default title is the local `username@hostname`.
 
-### Options
+## Example use case: backup notifications
+
+A common use case is notifying yourself when an unattended backup finishes. The following shell script runs a backup and sends either a success or failure notification:
+
+```sh
+#!/bin/sh
+
+PUSHOVER="/path/to/sendpushover.py"
+
+if rsync -a --delete /srv/data/ /mnt/backups/data/; then
+  "$PUSHOVER" \
+    --title "Nightly backup" \
+    --message "Backup completed successfully on $(hostname)"
+else
+  status=$?
+  "$PUSHOVER" \
+    --title "Nightly backup failed" \
+    --message "Backup failed on $(hostname) with exit code $status" \
+    --priority 1
+  exit "$status"
+fi
+```
+
+Store the Pushover credentials in `/etc/sendpushoverrc` or `~/.sendpushoverrc`, then run the script manually or schedule it with cron or a systemd timer. Replace the example `rsync` command and script path with values appropriate for your system.
+
+## Example use case: notification after reboot
+
+The included [`examples/sendReboot.service`](examples/sendReboot.service) systemd unit sends a notification containing the hostname, boot time, and IP addresses after the machine reboots and internet access becomes available:
+
+```ini
+[Unit]
+Description=Send a boot notification when internet is available by pushover
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+
+ExecStartPre=/bin/sh -c 'until /usr/bin/curl --silent --fail --output /dev/null --connect-timeout 5 https://www.cloudflare.com/; do sleep 10; done'
+
+ExecStart=/bin/sh -c '/usr/local/bin/sendpushover.py -m "boot: $(hostname) at: $(date +%%F\ %%T\ %%Z) ip: $(hostname -I | xargs)"'
+
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Install the script and unit, then enable it for future boots:
+
+```sh
+sudo install -m 0755 sendpushover.py /usr/local/bin/sendpushover.py
+sudo install -m 0644 examples/sendReboot.service /etc/systemd/system/sendReboot.service
+sudo systemctl daemon-reload
+sudo systemctl enable sendReboot.service
+```
+
+Because the service runs as root, place its credentials in `/etc/sendpushoverrc`. It also requires `curl` to check for internet connectivity. You can test it without rebooting:
+
+```sh
+sudo systemctl start sendReboot.service
+sudo systemctl status sendReboot.service
+```
+
+## Options
 
 | Option | Description |
 | --- | --- |
